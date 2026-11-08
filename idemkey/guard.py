@@ -32,6 +32,7 @@ import socket
 import threading
 import time
 import warnings
+from typing import Optional
 
 from .keys import derive_key, fingerprint
 from .store import DedupStore
@@ -130,11 +131,40 @@ def _encode_result(result, max_bytes):
     return payload, True
 
 
+def _with_key_param(fn, key_arg):
+    """``fn``'s signature plus an optional keyword-only ``key_arg``.
+
+    MCP / LangChain build the tool schema from ``inspect.signature``; without
+    this the agent never sees the key parameter and every call runs keyless.
+    """
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return None
+    params = list(sig.parameters.values())
+    if key_arg in sig.parameters:
+        raise TypeError(
+            f"{getattr(fn, '__name__', fn)!r} already has a parameter named "
+            f"{key_arg!r}; idemkey consumes that kwarg as the key. Pick another key_arg."
+        )
+    new = inspect.Parameter(
+        key_arg, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=Optional[str]
+    )
+    # Keyword-only params must come before **kwargs.
+    pos = len(params)
+    if params and params[-1].kind is inspect.Parameter.VAR_KEYWORD:
+        pos -= 1
+    params.insert(pos, new)
+    return sig.replace(parameters=params)
+
+
 class _Guarded:
     def __init__(self, fn, **opts):
         self._fn = fn
         self._opts = opts
         functools.update_wrapper(self, fn)
+        if opts["key"] is None and not opts["derive"]:
+            self.__signature__ = _with_key_param(fn, opts["key_arg"])
 
     # -- public ---------------------------------------------------------
     @property

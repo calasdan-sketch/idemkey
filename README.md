@@ -100,13 +100,17 @@ Override with `fingerprint_policy="warn"` or `"replay"` if you mean it.
 ### MCP adapter
 
 MCP tools are plain functions, so `guard` already covers them — `mcp_tool`
-just attaches the tool metadata in one step:
+just attaches the tool metadata in one step. The wrapper's signature gains an
+optional keyword-only `idemkey` parameter (named by `key_arg`), so the tool
+schema the agent sees includes it and the agent can pass a key. Verified with
+`mcp==2.3.0` (`MCPServer`); on mcp 1.x use `from mcp.server.fastmcp import
+FastMCP` instead.
 
 ```python
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from idemkey import mcp_tool
 
-mcp = FastMCP("orders")
+mcp = MCPServer("orders")
 
 @mcp.tool()
 @mcp_tool(verify=order_exists)
