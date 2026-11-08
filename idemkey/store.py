@@ -65,6 +65,13 @@ class DedupStore:
                     os.chmod(parent, 0o700)
                 except OSError:
                     pass
+            # Create the file owner-only *before* SQLite opens it, so there is
+            # no window where it exists with umask-default perms. SQLite
+            # creates its -wal/-shm sidecars with the main file's mode.
+            try:
+                os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+            except OSError:
+                pass
         with self._lock:
             self._open_locked()
         # Best-effort: the store can hold sensitive tool results — keep the

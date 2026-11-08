@@ -169,9 +169,11 @@ Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
   intentionally-repeatable operations.
 - **Keys are bearer tokens for replay.** Anyone who can guess a key gets the
   stored result. The store file holds results in plaintext — idemkey creates
-  the file `0600` (and directories it creates `0700`) automatically, but an
-  operator can still loosen that afterwards, so treat the store as sensitive.
-- **Fork-safe.** A `DedupStore` opened before `os.fork()` reconnects
+  the file `0600` (and directories it creates `0700`) automatically on
+  POSIX, but an operator can still loosen that afterwards, so treat the store
+  as sensitive. On Windows those mode bits don't apply; the file inherits the
+  ACL of its folder (by default `~/.idemkey` under your user profile).
+- **Fork-safe (POSIX).** A `DedupStore` opened before `os.fork()` reconnects
   transparently in the child — SQLite connections are never shared across a
   fork. Threads share the one connection behind a lock, as before.
 - **No async API in v1.** Wrap sync callables; `asyncio` support is on the roadmap.

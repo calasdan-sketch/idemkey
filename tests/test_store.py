@@ -1,3 +1,4 @@
+import sys
 import threading
 import time
 
@@ -147,6 +148,7 @@ def test_corrupt_store_raises(tmp_path):
 # --- audit-phase hardening --------------------------------------------------
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
 def test_store_file_is_owner_only(tmp_path):
     import os as _os
     import stat as _stat
@@ -177,6 +179,7 @@ def test_preexisting_parent_dir_perms_untouched(tmp_path):
         s.close()
 
 
+@pytest.mark.skipif(not hasattr(__import__("os"), "fork"), reason="os.fork is POSIX-only")
 def test_fork_reconnects_without_corruption(tmp_path):
     """A child forked after the store was opened must not corrupt the DB."""
     import os as _os
