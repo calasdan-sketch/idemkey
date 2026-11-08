@@ -101,22 +101,24 @@ class InflightTimeoutError(IdemKeyError, TimeoutError):
 
 # -- the wrapper ----------------------------------------------------------
 
-def _canonical_call(fn, args, kwargs, exclude=()):
+def _canonical_call(fn, args, kwargs, exclude=(), only=None):
     """Normalise (args, kwargs) through the function signature.
 
     ``f(1)`` and ``f(1, b=2)`` (where ``b`` defaults to 2) are the same logical
     call and must share a fingerprint — otherwise a retry that merely spells
     the arguments differently trips a false FingerprintMismatchError.
     Falls back to the raw args when no signature is available.
-    Names in ``exclude`` (e.g. the forwarded ``pass_key``) are left out.
+    Names in ``exclude`` (e.g. the forwarded ``pass_key``) are left out;
+    when ``only`` is given, every other name is left out too.
     """
     try:
         bound = inspect.signature(fn).bind_partial(*args, **kwargs)
     except (TypeError, ValueError):
         return tuple(args), {k: v for k, v in kwargs.items() if k not in exclude}
     bound.apply_defaults()
-    for name in exclude:
-        bound.arguments.pop(name, None)
+    for name in list(bound.arguments):
+        if name in exclude or (only is not None and name not in only):
+            del bound.arguments[name]
     return bound.args, bound.kwargs
 
 
@@ -181,6 +183,16 @@ class _Guarded:
             fn, opts["key_arg"], opts["pass_key"],
             add_key=opts["key"] is None and not opts["derive"],
         )
+        fa = opts["fingerprint_args"]
+        if fa is not None:
+            names = set(inspect.signature(fn).parameters) - {opts["pass_key"]}
+            unknown = [n for n in fa if n not in names]
+            if isinstance(fa, str) or unknown:
+                raise TypeError(
+                    f"fingerprint_args must be a list of parameter names of "
+                    f"{getattr(fn, '__name__', fn)!r}; unknown: {unknown or fa!r}"
+                )
+            self._opts = {**opts, "fingerprint_args": frozenset(fa)}
 
     # -- public ---------------------------------------------------------
     @property
@@ -200,7 +212,11 @@ class _Guarded:
         tool = o["tool"] or getattr(self._fn, "__name__", "unknown")
         # Canonicalise BEFORE fingerprinting / deriving (see _canonical_call).
         cargs, ckwargs = _canonical_call(self._fn, args, call_kwargs, exclude)
-        fp = fingerprint(tool, cargs, ckwargs)
+        if o["fingerprint_args"] is None:
+            fp = fingerprint(tool, cargs, ckwargs)
+        else:
+            fp = fingerprint(tool, *_canonical_call(
+                self._fn, args, call_kwargs, exclude, only=o["fingerprint_args"]))
         if key is None and o["derive"]:
             key = derive_key(tool, cargs, ckwargs, scope=o["scope"])
         if pass_key:
@@ -354,6 +370,7 @@ _DEFAULTS = {
     "backoff_cap": 30.0,
     "retry_on": (RetryableError,),
     "pass_key": None,
+    "fingerprint_args": None,
     "verify": None,
     "fingerprint_policy": "error",  # error | warn | replay
     "claim_ttl": 300.0,
@@ -379,6 +396,10 @@ def guard(_fn=None, **opts):
     parameter of ``fn`` that receives the resolved key on every attempt, e.g.
     to send it as a downstream ``Idempotency-Key`` header; excluded from the
     fingerprint and hidden from the exposed signature).
+
+    ``fingerprint_args`` (list of parameter names): fingerprint only these,
+    for args an LLM may rephrase on retry. The other args are trusted to be
+    semantically equal on retry. Default: all args.
 
     Correctness options: ``verify`` (callable ``(result) -> bool`` confirming
     the write landed), ``fingerprint_policy`` (``"error"`` default), ``store``

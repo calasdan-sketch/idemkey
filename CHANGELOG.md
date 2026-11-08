@@ -10,3 +10,5 @@
 - `pass_key=` forwards the resolved key into the wrapped function on every
   attempt (for downstream `Idempotency-Key` headers). It is excluded from the
   fingerprint and hidden from the exposed signature.
+- `fingerprint_args=[...]` limits the fingerprint to the named args, for args
+  an LLM may rephrase on retry. Default (all args) is unchanged.

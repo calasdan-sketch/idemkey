@@ -114,6 +114,15 @@ different operations sharing a key, or arg drift between retries, and
 silently replaying call A's result for call B is worse than crashing.
 Override with `fingerprint_policy="warn"` or `"replay"` if you mean it.
 
+An LLM retrying a tool often rephrases free-text args (the email body comes
+back worded differently). `fingerprint_args` limits the fingerprint to the
+args that identify the operation; the rest are **trusted** to mean the same
+thing on retry, and the first call's result is replayed:
+
+```python
+send = guard(send_email, fingerprint_args=["to", "template_id"])
+```
+
 ### MCP adapter
 
 MCP tools are plain functions, so `guard` already covers them — `mcp_tool`
@@ -162,7 +171,7 @@ Store location: `--store PATH`, or `IDEMKEY_STORE` env, or
 
 Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
 `scope="default"`, `store`, `max_retries=3`, `backoff_base=0.5`,
-`backoff_cap=30.0`, `retry_on=(RetryableError,)`, `pass_key=None`,
+`backoff_cap=30.0`, `retry_on=(RetryableError,)`, `pass_key=None`, `fingerprint_args=None`,
 `verify=None`, `fingerprint_policy="error"`, `claim_ttl=300.0`,
 `inflight_timeout=60.0`, `result_max_bytes=1_000_000`.
 

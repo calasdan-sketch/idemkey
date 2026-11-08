@@ -444,3 +444,26 @@ def test_pass_key_hidden_from_schema_and_must_exist(store):
 
     with pytest.raises(TypeError, match="pass_key"):
         guard(lambda amount: amount, store=store, pass_key="idempotency_key")
+
+
+def test_fingerprint_args_limits_fingerprint(store):
+    sent = []
+
+    def send_email(to, body):
+        sent.append(body)
+        return {"to": to}
+
+    g = guard(send_email, store=store, fingerprint_args=["to"])
+    g("a@x.io", "Hi there", idemkey="e1")
+    assert g("a@x.io", "Hello there", idemkey="e1") == {"to": "a@x.io"}  # LLM rephrased
+    assert sent == ["Hi there"]
+    with pytest.raises(FingerprintMismatchError):
+        g("b@x.io", "Hi there", idemkey="e1")
+
+    d = guard(send_email, store=store)
+    d("a@x.io", "Hi there", idemkey="e2")
+    with pytest.raises(FingerprintMismatchError):
+        d("a@x.io", "Hello there", idemkey="e2")
+
+    with pytest.raises(TypeError, match="fingerprint_args"):
+        guard(send_email, store=store, fingerprint_args=["subject"])
