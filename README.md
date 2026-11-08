@@ -29,7 +29,7 @@ capture("ord-123", idemkey=key)       # timeout retry -> replays stored result, 
 ## Install
 
 ```bash
-pip install idemkey        # not yet published — v1 is local-only
+pip install idemkey
 ```
 
 No dependencies. Python 3.9+.
