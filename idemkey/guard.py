@@ -101,19 +101,22 @@ class InflightTimeoutError(IdemKeyError, TimeoutError):
 
 # -- the wrapper ----------------------------------------------------------
 
-def _canonical_call(fn, args, kwargs):
+def _canonical_call(fn, args, kwargs, exclude=()):
     """Normalise (args, kwargs) through the function signature.
 
     ``f(1)`` and ``f(1, b=2)`` (where ``b`` defaults to 2) are the same logical
     call and must share a fingerprint — otherwise a retry that merely spells
     the arguments differently trips a false FingerprintMismatchError.
     Falls back to the raw args when no signature is available.
+    Names in ``exclude`` (e.g. the forwarded ``pass_key``) are left out.
     """
     try:
-        bound = inspect.signature(fn).bind(*args, **kwargs)
+        bound = inspect.signature(fn).bind_partial(*args, **kwargs)
     except (TypeError, ValueError):
-        return tuple(args), dict(kwargs)
+        return tuple(args), {k: v for k, v in kwargs.items() if k not in exclude}
     bound.apply_defaults()
+    for name in exclude:
+        bound.arguments.pop(name, None)
     return bound.args, bound.kwargs
 
 
@@ -133,8 +136,9 @@ def _encode_result(result, max_bytes):
     return payload, True
 
 
-def _with_key_param(fn, key_arg):
-    """``fn``'s signature plus an optional keyword-only ``key_arg``.
+def _exposed_signature(fn, key_arg, pass_key, add_key):
+    """``fn``'s signature as the agent should see it: an optional keyword-only
+    ``key_arg`` added (when ``add_key``) and the forwarded ``pass_key`` removed.
 
     MCP / LangChain build the tool schema from ``inspect.signature``; without
     this the agent never sees the key parameter and every call runs keyless.
@@ -142,9 +146,17 @@ def _with_key_param(fn, key_arg):
     try:
         sig = inspect.signature(fn)
     except (TypeError, ValueError):
+        if pass_key is not None:
+            raise TypeError(f"pass_key={pass_key!r} needs an introspectable signature") from None
         return None
-    params = list(sig.parameters.values())
-    if key_arg in sig.parameters:
+    if pass_key is not None and pass_key not in sig.parameters:
+        raise TypeError(
+            f"pass_key={pass_key!r} is not a parameter of {getattr(fn, '__name__', fn)!r}"
+        )
+    params = [p for p in sig.parameters.values() if p.name != pass_key]
+    if not add_key:
+        return sig.replace(parameters=params)
+    if key_arg in (p.name for p in params):
         raise TypeError(
             f"{getattr(fn, '__name__', fn)!r} already has a parameter named "
             f"{key_arg!r}; idemkey consumes that kwarg as the key. Pick another key_arg."
@@ -165,8 +177,10 @@ class _Guarded:
         self._fn = fn
         self._opts = opts
         functools.update_wrapper(self, fn)
-        if opts["key"] is None and not opts["derive"]:
-            self.__signature__ = _with_key_param(fn, opts["key_arg"])
+        self.__signature__ = _exposed_signature(
+            fn, opts["key_arg"], opts["pass_key"],
+            add_key=opts["key"] is None and not opts["derive"],
+        )
 
     # -- public ---------------------------------------------------------
     @property
@@ -181,12 +195,16 @@ class _Guarded:
         #    identifies the logical operation, it is not part of the call args.
         call_kwargs = dict(kwargs)
         key = call_kwargs.pop(key_arg, None) or o["key"]
+        pass_key = o["pass_key"]
+        exclude = (pass_key,) if pass_key else ()
         tool = o["tool"] or getattr(self._fn, "__name__", "unknown")
         # Canonicalise BEFORE fingerprinting / deriving (see _canonical_call).
-        cargs, ckwargs = _canonical_call(self._fn, args, call_kwargs)
+        cargs, ckwargs = _canonical_call(self._fn, args, call_kwargs, exclude)
         fp = fingerprint(tool, cargs, ckwargs)
         if key is None and o["derive"]:
             key = derive_key(tool, cargs, ckwargs, scope=o["scope"])
+        if pass_key:
+            call_kwargs[pass_key] = key  # same key on every attempt
 
         # 2. No key -> single attempt, no store, no retry. Fail loud.
         if key is None:
@@ -335,6 +353,7 @@ _DEFAULTS = {
     "backoff_base": 0.5,
     "backoff_cap": 30.0,
     "retry_on": (RetryableError,),
+    "pass_key": None,
     "verify": None,
     "fingerprint_policy": "error",  # error | warn | replay
     "claim_ttl": 300.0,
@@ -356,7 +375,10 @@ def guard(_fn=None, **opts):
 
     Retry options: ``max_retries`` (default 3), ``backoff_base``/``backoff_cap``
     seconds with full jitter, ``retry_on`` (exception tuple; default
-    ``(RetryableError,)``), ``sleep`` (injectable for tests).
+    ``(RetryableError,)``), ``sleep`` (injectable for tests), ``pass_key`` (name of a
+    parameter of ``fn`` that receives the resolved key on every attempt, e.g.
+    to send it as a downstream ``Idempotency-Key`` header; excluded from the
+    fingerprint and hidden from the exposed signature).
 
     Correctness options: ``verify`` (callable ``(result) -> bool`` confirming
     the write landed), ``fingerprint_policy`` (``"error"`` default), ``store``

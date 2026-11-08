@@ -69,9 +69,20 @@ Only *exceptions* you classify as retryable are retried — default
 **The wrapper's own retries call your function again.** Dedup protects
 *caller* retries (a second call with the same key replays); it cannot protect
 an in-wrapper retry, because the key is still in flight. So only classify an
-exception as retryable if re-running cannot double the effect. That is why
-`TimeoutError` is not retried by default: a timeout is often "ran, but the
-response was lost". A returned result is **never** retried: after a result comes back
+exception as retryable if re-running cannot double the effect, or forward the
+key to a downstream API that dedups on it. That is why `TimeoutError` is not
+retried by default: a timeout is often "ran, but the response was lost".
+
+`pass_key` forwards the resolved key into your function on every attempt, so
+the downstream service (e.g. a Stripe-style `Idempotency-Key` header) dedups
+the in-wrapper retries too. The named parameter is left out of the
+fingerprint and hidden from the signature the agent sees:
+
+```python
+@guard(pass_key="idempotency_key", retry_on=(TimeoutError, RetryableError))
+def charge(amount, idempotency_key=None):
+    return stripe_charge(amount, headers={"Idempotency-Key": idempotency_key})
+``` A returned result is **never** retried: after a result comes back
 you can't know whether the write landed, so it's verified and committed
 instead. Non-retryable exceptions propagate immediately with no second
 execution, and the key is marked `failed` so a later retry with the same key
@@ -151,7 +162,7 @@ Store location: `--store PATH`, or `IDEMKEY_STORE` env, or
 
 Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
 `scope="default"`, `store`, `max_retries=3`, `backoff_base=0.5`,
-`backoff_cap=30.0`, `retry_on=(RetryableError,)`,
+`backoff_cap=30.0`, `retry_on=(RetryableError,)`, `pass_key=None`,
 `verify=None`, `fingerprint_policy="error"`, `claim_ttl=300.0`,
 `inflight_timeout=60.0`, `result_max_bytes=1_000_000`.
 

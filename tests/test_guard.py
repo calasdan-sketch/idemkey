@@ -412,3 +412,35 @@ def test_async_callable_refused_at_wrap_time(store):
         with pytest.raises(TypeError, match="sync callables only"):
             guard(fn, store=store)
     assert store.list() == []
+
+
+def test_pass_key_forwards_key_to_every_attempt(store):
+    seen = []
+
+    @guard(store=store, sleep=nosleep, max_retries=2, pass_key="idempotency_key")
+    def charge(amount, idempotency_key=None):
+        seen.append(idempotency_key)
+        if len(seen) < 3:
+            raise RetryableError("flaky")
+        return {"charged": amount}
+
+    assert charge(100, idemkey="ord-1") == {"charged": 100}
+    assert seen == ["ord-1", "ord-1", "ord-1"]
+
+    # The forwarded key is not part of the fingerprint.
+    from idemkey.keys import fingerprint
+    assert store.get("ord-1")["fingerprint"] == fingerprint("charge", (100,), {})
+
+
+def test_pass_key_hidden_from_schema_and_must_exist(store):
+    import inspect
+
+    def charge(amount, idempotency_key):
+        return amount
+
+    g = guard(charge, store=store, pass_key="idempotency_key")
+    params = inspect.signature(g).parameters
+    assert "idempotency_key" not in params and "idemkey" in params
+
+    with pytest.raises(TypeError, match="pass_key"):
+        guard(lambda amount: amount, store=store, pass_key="idempotency_key")

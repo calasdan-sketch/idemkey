@@ -7,3 +7,6 @@
   in-wrapper retry calls your function again, and a timeout is often "ran, but
   the response was lost". Pass `retry_on=(TimeoutError, RetryableError)` to
   restore the old behaviour.
+- `pass_key=` forwards the resolved key into the wrapped function on every
+  attempt (for downstream `Idempotency-Key` headers). It is excluded from the
+  fingerprint and hidden from the exposed signature.
