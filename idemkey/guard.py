@@ -127,15 +127,25 @@ def _backoff_delay(attempt, base, cap):
     return random.uniform(0, min(cap, base * (2 ** attempt)))
 
 
-def _encode_result(result, max_bytes):
-    """Best-effort JSON encoding. Returns (payload_or_None, replayable_bool)."""
+def _encode_result(result, max_bytes, replay_repr=False):
+    """Best-effort JSON encoding. Returns (payload_or_None, replayable_bool).
+
+    A result that needed ``repr()`` for some value would replay as a different
+    type (object -> str), so it is not replayable unless ``replay_repr``.
+    """
+    used_repr = []
+
+    def _default(obj):
+        used_repr.append(type(obj))
+        return repr(obj)
+
     try:
-        payload = json.dumps(result, default=repr)
+        payload = json.dumps(result, default=_default)
     except (TypeError, ValueError):
         return None, False
     if len(payload.encode("utf-8")) > max_bytes:
         return None, False
-    return payload, True
+    return payload, replay_repr or not used_repr
 
 
 def _exposed_signature(fn, key_arg, pass_key, add_key):
@@ -351,7 +361,7 @@ class _Guarded:
                         f"verify hook reported the write did not land for key {key!r}. "
                         f"The write may still have landed; outcome is unknown."
                     )
-            payload, replayable = _encode_result(result, o["result_max_bytes"])
+            payload, replayable = _encode_result(result, o["result_max_bytes"], o["replay_repr"])
             store.complete(key, payload, replayable)
             return result
         store.fail(key, f"{type(last_exc).__name__}: {last_exc}")
@@ -371,6 +381,7 @@ _DEFAULTS = {
     "retry_on": (RetryableError,),
     "pass_key": None,
     "fingerprint_args": None,
+    "replay_repr": False,
     "verify": None,
     "fingerprint_policy": "error",  # error | warn | replay
     "claim_ttl": 300.0,
@@ -399,7 +410,9 @@ def guard(_fn=None, **opts):
 
     ``fingerprint_args`` (list of parameter names): fingerprint only these,
     for args an LLM may rephrase on retry. The other args are trusted to be
-    semantically equal on retry. Default: all args.
+    semantically equal on retry. Default: all args. ``replay_repr=True``
+    replays results that needed ``repr()`` to store as their repr string
+    (default: such results are not replayable).
 
     Correctness options: ``verify`` (callable ``(result) -> bool`` confirming
     the write landed), ``fingerprint_policy`` (``"error"`` default), ``store``

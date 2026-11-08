@@ -171,7 +171,7 @@ Store location: `--store PATH`, or `IDEMKEY_STORE` env, or
 
 Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
 `scope="default"`, `store`, `max_retries=3`, `backoff_base=0.5`,
-`backoff_cap=30.0`, `retry_on=(RetryableError,)`, `pass_key=None`, `fingerprint_args=None`,
+`backoff_cap=30.0`, `retry_on=(RetryableError,)`, `pass_key=None`, `fingerprint_args=None`, `replay_repr=False`,
 `verify=None`, `fingerprint_policy="error"`, `claim_ttl=300.0`,
 `inflight_timeout=60.0`, `result_max_bytes=1_000_000`.
 
@@ -192,8 +192,10 @@ Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
   keep it fast and bounded.
 - **Replay returns the original result**, even if the world changed since
   (Stripe parity). Results go through a JSON round-trip: tuples come back as
-  lists, arbitrary objects as `repr()` strings, payloads over
-  `result_max_bytes` aren't replayable (`ResultNotReplayableError` on dup).
+  lists. A result containing a non-JSON object (dataclass, datetime, ...) is
+  not replayable by default (`ResultNotReplayableError` on dup), because it
+  would come back as a `repr()` string; `replay_repr=True` opts into that.
+  Payloads over `result_max_bytes` aren't replayable either.
 - **Derived keys dedup across processes** sharing a store when (scope, tool,
   args) collide — by design; scope accordingly, and never derive keys for
   intentionally-repeatable operations.

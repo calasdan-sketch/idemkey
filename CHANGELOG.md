@@ -12,3 +12,7 @@
   fingerprint and hidden from the exposed signature.
 - `fingerprint_args=[...]` limits the fingerprint to the named args, for args
   an LLM may rephrase on retry. Default (all args) is unchanged.
+- **BREAKING:** a result that needed `repr()` to store (dataclass, datetime,
+  any non-JSON object) is no longer replayed as a string by default; a
+  duplicate raises `ResultNotReplayableError`. `replay_repr=True` restores the
+  old behaviour.

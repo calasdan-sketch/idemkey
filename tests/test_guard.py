@@ -467,3 +467,28 @@ def test_fingerprint_args_limits_fingerprint(store):
 
     with pytest.raises(TypeError, match="fingerprint_args"):
         guard(send_email, store=store, fingerprint_args=["subject"])
+
+
+def test_result_needing_repr_not_replayable_by_default(store):
+    from dataclasses import dataclass
+
+    @dataclass
+    class Receipt:
+        id: str
+
+    calls = []
+
+    def capture(order):
+        calls.append(order)
+        return Receipt(order)
+
+    g = guard(capture, store=store)
+    assert g("o1", idemkey="k1") == Receipt("o1")
+    with pytest.raises(ResultNotReplayableError):
+        g("o1", idemkey="k1")
+    assert calls == ["o1"]
+    assert store.get("k1")["status"] == "completed"
+
+    r = guard(capture, store=store, replay_repr=True)
+    r("o2", idemkey="k2")
+    assert r("o2", idemkey="k2") == repr(Receipt("o2"))
