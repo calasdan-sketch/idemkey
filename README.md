@@ -180,7 +180,9 @@ Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
 - **Fork-safe (POSIX).** A `DedupStore` opened before `os.fork()` reconnects
   transparently in the child — SQLite connections are never shared across a
   fork. Threads share the one connection behind a lock, as before.
-- **No async API in v1.** Wrap sync callables; `asyncio` support is on the roadmap.
+- **No async API yet.** `guard` wraps sync callables only and raises
+  `TypeError` at wrap time for an `async def` tool (wrapping one would store an
+  un-awaited coroutine as the result). Async support is planned.
 - **Fingerprinting is of serialized arguments.** Objects with identical
   `repr()` share a fingerprint; keyword spelling is canonicalised via the
   function signature, but exotic callables without introspectable signatures

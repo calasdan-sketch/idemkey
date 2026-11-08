@@ -377,3 +377,16 @@ def test_new_key_integration(store):
     k = new_key()
     assert f(idemkey=k) == 42
     assert f(idemkey=k) == 42  # replay, no re-execution
+
+
+def test_async_callable_refused_at_wrap_time(store):
+    async def capture(order_id):
+        return order_id
+
+    async def stream(order_id):
+        yield order_id
+
+    for fn in (capture, stream):
+        with pytest.raises(TypeError, match="sync callables only"):
+            guard(fn, store=store)
+    assert store.list() == []

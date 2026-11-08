@@ -379,6 +379,11 @@ def guard(_fn=None, **opts):
             )
 
     def wrap(fn):
+        if inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn):
+            raise TypeError(
+                "idemkey 0.1 wraps sync callables only; async support is planned. "
+                "Wrapping an async tool would store an un-awaited coroutine as the result."
+            )
         return _Guarded(fn, **merged)
 
     if _fn is not None:
