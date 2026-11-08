@@ -43,7 +43,7 @@ def test_no_key_executes_once_no_retry(store):
 def test_retry_on_timeout_then_success(store):
     calls = []
 
-    @guard(store=store, sleep=nosleep, max_retries=3)
+    @guard(store=store, sleep=nosleep, max_retries=3, retry_on=(TimeoutError,))
     def flaky():
         calls.append(1)
         if len(calls) < 3:
@@ -53,6 +53,28 @@ def test_retry_on_timeout_then_success(store):
     assert flaky(idemkey="k1") == {"ok": True}
     assert len(calls) == 3
     assert store.get("k1")["status"] == "completed"
+
+
+def test_timeout_not_retried_by_default(store):
+    # A timeout is the "ran but response lost" case: re-calling the function
+    # inside the wrapper would re-execute the write. Opt in explicitly.
+    calls = []
+
+    @guard(store=store, sleep=nosleep, max_retries=3)
+    def f():
+        calls.append(1)
+        raise TimeoutError("slow")
+
+    with pytest.raises(TimeoutError):
+        f(idemkey="k1")
+    assert len(calls) == 1
+    assert store.get("k1")["status"] == "failed"
+
+    calls.clear()
+    g = guard(f.__wrapped__, store=store, sleep=nosleep, max_retries=1, retry_on=(TimeoutError,))
+    with pytest.raises(TimeoutError):
+        g(idemkey="k2")
+    assert len(calls) == 2
 
 
 def test_retryable_error_retried_by_default(store):

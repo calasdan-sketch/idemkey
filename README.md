@@ -23,7 +23,7 @@ capture = guard(capture_order, verify=order_exists_in_db)
 
 key = new_key()                      # or "order-7f3a" — the agent owns the key
 capture("ord-123", idemkey=key)       # executes
-capture("ord-123", idemkey=key)       # timeout retry -> replays stored result, never re-charges
+capture("ord-123", idemkey=key)       # caller's retry after a timeout -> replays stored result
 ```
 
 ## Install
@@ -64,8 +64,14 @@ called (configurable via `key_arg=`).
 ### Safe retry
 
 Only *exceptions* you classify as retryable are retried — default
-`(TimeoutError, RetryableError)`, exponential backoff with full jitter,
-3 retries. A returned result is **never** retried: after a result comes back
+`(RetryableError,)`, exponential backoff with full jitter, 3 retries.
+
+**The wrapper's own retries call your function again.** Dedup protects
+*caller* retries (a second call with the same key replays); it cannot protect
+an in-wrapper retry, because the key is still in flight. So only classify an
+exception as retryable if re-running cannot double the effect. That is why
+`TimeoutError` is not retried by default: a timeout is often "ran, but the
+response was lost". A returned result is **never** retried: after a result comes back
 you can't know whether the write landed, so it's verified and committed
 instead. Non-retryable exceptions propagate immediately with no second
 execution, and the key is marked `failed` so a later retry with the same key
@@ -74,7 +80,7 @@ re-executes cleanly.
 ```python
 from idemkey import RetryableError
 
-@guard(max_retries=5, retry_on=(TimeoutError, RetryableError))
+@guard(max_retries=5, retry_on=(RetryableError,))
 def flaky_tool(...): ...
 ```
 
@@ -145,7 +151,7 @@ Store location: `--store PATH`, or `IDEMKEY_STORE` env, or
 
 Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
 `scope="default"`, `store`, `max_retries=3`, `backoff_base=0.5`,
-`backoff_cap=30.0`, `retry_on=(TimeoutError, RetryableError)`,
+`backoff_cap=30.0`, `retry_on=(RetryableError,)`,
 `verify=None`, `fingerprint_policy="error"`, `claim_ttl=300.0`,
 `inflight_timeout=60.0`, `result_max_bytes=1_000_000`.
 

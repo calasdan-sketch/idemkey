@@ -6,7 +6,9 @@ Semantics (exactly what the panel approved):
   any retry or dedup. A call with **no key executes exactly once, with no
   retry and no store interaction** — fail-loud instead of double-execute.
 * Retries happen only on *exceptions* the caller classified as retryable
-  (default: ``TimeoutError`` + :class:`RetryableError`). A returned result is
+  (default: :class:`RetryableError` only). An in-wrapper retry calls the
+  function again, so ``TimeoutError`` is opt-in: a timeout is often "ran but
+  the response was lost", and re-calling would re-execute the write. A returned result is
   never retried: after a result comes back you cannot know whether the write
   landed, so the write is verified (``verify`` hook) and committed instead.
 * Same key + different args -> :class:`FingerprintMismatchError` by default.
@@ -332,7 +334,7 @@ _DEFAULTS = {
     "max_retries": 3,
     "backoff_base": 0.5,
     "backoff_cap": 30.0,
-    "retry_on": (TimeoutError, RetryableError),
+    "retry_on": (RetryableError,),
     "verify": None,
     "fingerprint_policy": "error",  # error | warn | replay
     "claim_ttl": 300.0,
@@ -354,7 +356,7 @@ def guard(_fn=None, **opts):
 
     Retry options: ``max_retries`` (default 3), ``backoff_base``/``backoff_cap``
     seconds with full jitter, ``retry_on`` (exception tuple; default
-    ``(TimeoutError, RetryableError)``), ``sleep`` (injectable for tests).
+    ``(RetryableError,)``), ``sleep`` (injectable for tests).
 
     Correctness options: ``verify`` (callable ``(result) -> bool`` confirming
     the write landed), ``fingerprint_policy`` (``"error"`` default), ``store``
