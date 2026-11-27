@@ -401,16 +401,12 @@ def test_new_key_integration(store):
     assert f(idemkey=k) == 42  # replay, no re-execution
 
 
-def test_async_callable_refused_at_wrap_time(store):
-    async def capture(order_id):
-        return order_id
-
+def test_async_generator_refused_at_wrap_time(store):
     async def stream(order_id):
         yield order_id
 
-    for fn in (capture, stream):
-        with pytest.raises(TypeError, match="sync callables only"):
-            guard(fn, store=store)
+    with pytest.raises(TypeError, match="async generator"):
+        guard(stream, store=store)
     assert store.list() == []
 
 

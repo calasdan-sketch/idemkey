@@ -27,7 +27,7 @@ from .guard import (
 from .keys import derive_key, fingerprint, is_derived, new_key
 from .store import DedupStore, StoreCorruptedError
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 __all__ = [
     "DedupStore",

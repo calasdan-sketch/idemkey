@@ -71,3 +71,25 @@ def test_purge(capsys, db, tmp_path):
 def test_missing_store_file(tmp_path):
     with pytest.raises(SystemExit):
         main(["--store", str(tmp_path / "nope.db"), "log"])
+
+
+def test_demo_shows_dedup_without_touching_default_store(tmp_path, monkeypatch, capsys):
+    from idemkey.cli import main
+
+    store = tmp_path / "never.db"
+    monkeypatch.setenv("IDEMKEY_STORE", str(store))
+    main(["demo"])
+    out = capsys.readouterr().out
+    assert "ran 1 time" in out
+    assert "FingerprintMismatchError" in out
+    assert not store.exists()
+
+
+def test_missing_store_message_points_to_demo(tmp_path, capsys):
+    import pytest as _pt
+
+    from idemkey.cli import main
+
+    with _pt.raises(SystemExit):
+        main(["--store", str(tmp_path / "none.db"), "stats"])
+    assert "idemkey demo" in capsys.readouterr().err

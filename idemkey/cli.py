@@ -21,7 +21,11 @@ from .store import DedupStore
 def _resolve_store(path_arg):
     path = os.path.expanduser(path_arg or os.environ.get(DEFAULT_STORE_ENV, DEFAULT_STORE_PATH))
     if not os.path.exists(path):
-        print(f"no dedup store at {path}", file=sys.stderr)
+        print(
+            f"no dedup store at {path} yet (it is created the first time a guarded tool "
+            f"runs with a key). Run `idemkey demo` to see it work.",
+            file=sys.stderr,
+        )
         raise SystemExit(1)
     return DedupStore(path)
 
@@ -76,6 +80,35 @@ def cmd_stats(args):
         print(f"  {status:<10} {n}")
 
 
+def cmd_demo(args):
+    import tempfile
+
+    from .guard import FingerprintMismatchError, guard
+
+    calls = []
+
+    def charge_card(amount, to):
+        calls.append(amount)
+        return {"charged": amount, "to": to}
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        store = DedupStore(os.path.join(tmp, "demo.db"))
+        charge = guard(charge_card, store=store)
+        print("idemkey demo: an agent retries a payment after a timeout (temp store, not yours).")
+        first = charge(50, "alice", idemkey="order-7f3a")
+        print(f"  call 1 (key order-7f3a): {first}")
+        retry = charge(50, "alice", idemkey="order-7f3a")
+        print(f"  call 2 (same key, a retry): {retry}")
+        print(f"  charge_card ran {len(calls)} time{'s' if len(calls) != 1 else ''} "
+              "for 2 calls: no double charge.")
+        try:
+            charge(999, "mallory", idemkey="order-7f3a")
+        except FingerprintMismatchError:
+            print("  call 3 (same key, different args): refused with FingerprintMismatchError")
+        store.close()
+    print("Next: wrap your own tool with guard(fn), pass idemkey=... on each logical operation.")
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="idemkey", description="Inspect the idemkey dedup store.")
     p.add_argument("--store", default=None, help="path to the SQLite store")
@@ -93,6 +126,9 @@ def build_parser():
     pp = sub.add_parser("purge", help="delete entries older than the TTL")
     pp.add_argument("--older-than", type=float, default=24.0, help="hours (default 24)")
     pp.set_defaults(func=cmd_purge)
+
+    pd = sub.add_parser("demo", help="see dedup work in 1 second (temp store)")
+    pd.set_defaults(func=cmd_demo)
 
     pt = sub.add_parser("stats", help="store statistics")
     pt.set_defaults(func=cmd_stats)

@@ -1,14 +1,20 @@
 # Changelog
 
-## 0.1.2 (unreleased)
+## 0.2.0 - 2026-11-27
+
+- Feature: `guard` now wraps `async def` tools (same dedup, retry, verify and
+  fingerprint semantics; concurrent same-key calls run the tool once).
+  Async generator tools are still refused.
+- `idemkey demo` shows dedup in one command using a temp store.
+- The "no store" CLI message now says how to create one.
 
 - Fix: the wrapper's signature now includes the optional keyword-only key
   parameter (`idemkey`, or your `key_arg`), so MCP and LangChain tool schemas
   expose it and the agent can pass a key. Before, the schema hid it and every
   MCP call ran keyless (no dedup). A function that already has a parameter with
   that name is refused at wrap time.
-- Fix: `async def` tools are refused at wrap time with `TypeError`. Before,
-  the un-awaited coroutine was stored as a completed result.
+- Fix: `async def` tools were stored as an un-awaited coroutine; they are now
+  awaited properly (see above).
 - **BREAKING:** the default `retry_on` is now `(RetryableError,)`.
   `TimeoutError` is no longer retried inside the wrapper by default, because an
   in-wrapper retry calls your function again, and a timeout is often "ran, but

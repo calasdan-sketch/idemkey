@@ -26,6 +26,8 @@ capture("ord-123", idemkey=key)       # executes
 capture("ord-123", idemkey=key)       # caller's retry after a timeout -> replays stored result
 ```
 
+See it work with no code: `idemkey demo` (uses a temp store, never yours).
+
 ## Install
 
 ```bash
@@ -82,7 +84,9 @@ fingerprint and hidden from the signature the agent sees:
 @guard(pass_key="idempotency_key", retry_on=(TimeoutError, RetryableError))
 def charge(amount, idempotency_key=None):
     return stripe_charge(amount, headers={"Idempotency-Key": idempotency_key})
-``` A returned result is **never** retried: after a result comes back
+```
+
+A returned result is **never** retried: after a result comes back
 you can't know whether the write landed, so it's verified and committed
 instead. Non-retryable exceptions propagate immediately with no second
 execution, and the key is marked `failed` so a later retry with the same key
@@ -208,9 +212,10 @@ Key `guard()` options: `key`, `key_arg="idemkey"`, `tool`, `derive=False`,
 - **Fork-safe (POSIX).** A `DedupStore` opened before `os.fork()` reconnects
   transparently in the child — SQLite connections are never shared across a
   fork. Threads share the one connection behind a lock, as before.
-- **No async API yet.** `guard` wraps sync callables only and raises
-  `TypeError` at wrap time for an `async def` tool (wrapping one would store an
-  un-awaited coroutine as the result). Async support is planned.
+- **Async tools:** `guard` wraps `async def` tools too (returns an `async def`
+  wrapper; concurrent same-key calls in one event loop run the tool once). The
+  verify hook may be sync or async. Async generators are refused at wrap time.
+  The in-flight wait uses a worker thread, so it does not block the loop.
 - **Fingerprinting is of serialized arguments.** Objects with identical
   `repr()` share a fingerprint; keyword spelling is canonicalised via the
   function signature, but exotic callables without introspectable signatures

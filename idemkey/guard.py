@@ -209,7 +209,8 @@ class _Guarded:
     def idemkey_options(self):
         return dict(self._opts)
 
-    def __call__(self, *args, **kwargs):
+    def _prepare(self, args, kwargs):
+        """Resolve (key, fingerprint, kwargs-for-fn). Shared by sync and async paths."""
         o = self._opts
         key_arg = o["key_arg"]
 
@@ -231,6 +232,11 @@ class _Guarded:
             key = derive_key(tool, cargs, ckwargs, scope=o["scope"])
         if pass_key:
             call_kwargs[pass_key] = key  # same key on every attempt
+        return key, fp, call_kwargs
+
+    def __call__(self, *args, **kwargs):
+        o = self._opts
+        key, fp, call_kwargs = self._prepare(args, kwargs)
 
         # 2. No key -> single attempt, no store, no retry. Fail loud.
         if key is None:
@@ -238,6 +244,7 @@ class _Guarded:
 
         store = o["store"] or get_default_store()
         owner = f"{socket.gethostname()}:{os.getpid()}"
+        tool = o["tool"] or getattr(self._fn, "__name__", "unknown")
         outcome, row = store.claim(key, tool, fp, o["scope"], owner, o["claim_ttl"])
 
         if outcome == "duplicate":
@@ -368,6 +375,105 @@ class _Guarded:
         raise last_exc
 
 
+class _AsyncGuarded(_Guarded):
+    """Same semantics as _Guarded for ``async def`` tools.
+
+    Store calls are short SQLite operations and run inline; the only blocking
+    wait (a concurrent same-key call in flight) runs in a worker thread so the
+    event loop keeps turning. The heartbeat thread is unchanged.
+    """
+
+    async def acall(self, *args, **kwargs):
+        o = self._opts
+        key, fp, call_kwargs = self._prepare(args, kwargs)
+        if key is None:
+            return await self._fn(*args, **call_kwargs)
+
+        store = o["store"] or get_default_store()
+        owner = f"{socket.gethostname()}:{os.getpid()}"
+        tool = o["tool"] or getattr(self._fn, "__name__", "unknown")
+        outcome, row = store.claim(key, tool, fp, o["scope"], owner, o["claim_ttl"])
+        if outcome == "duplicate":
+            if row["status"] == "completed":
+                self._check_fingerprint(key, row, fp, o["fingerprint_policy"])
+                return self._replay(key, row)
+            self._check_fingerprint(key, row, fp, o["fingerprint_policy"])
+            if store.reclaim_failed(key, owner):
+                return await self._aexecute(store, key, owner, o, args, call_kwargs)
+            return await self._ainflight(store, key, fp, owner, o)
+        if outcome == "inflight":
+            return await self._ainflight(store, key, fp, owner, o)
+        return await self._aexecute(store, key, owner, o, args, call_kwargs)
+
+    async def _ainflight(self, store, key, fp, owner, o):
+        import asyncio
+
+        # _handle_inflight blocks (polls the store); run it off the loop.
+        return await asyncio.to_thread(self._handle_inflight, store, key, fp, owner, o)
+
+    async def _aexecute(self, store, key, owner, o, args, kwargs):
+        stop = threading.Event()
+        interval = min(max(o["claim_ttl"], 0.01) / 3.0, 60.0)
+
+        def _beat():
+            while not stop.wait(interval):
+                try:
+                    store.heartbeat(key, owner)
+                except Exception:  # noqa: BLE001, S110
+                    pass
+
+        threading.Thread(target=_beat, daemon=True).start()
+        try:
+            return await self._arun_attempts(store, key, owner, o, args, kwargs)
+        finally:
+            stop.set()
+
+    async def _arun_attempts(self, store, key, owner, o, args, kwargs):
+        import asyncio
+
+        last_exc = None
+        for attempt in range(o["max_retries"] + 1):
+            try:
+                result = await self._fn(*args, **kwargs)
+            except o["retry_on"] as exc:
+                last_exc = exc
+                store.heartbeat(key, owner)
+                if attempt < o["max_retries"]:
+                    delay = _backoff_delay(attempt, o["backoff_base"], o["backoff_cap"])
+                    if o["sleep"] is time.sleep:
+                        await asyncio.sleep(delay)
+                    else:
+                        r = o["sleep"](delay)
+                        if inspect.isawaitable(r):
+                            await r
+                    continue
+                break
+            except Exception as exc:  # non-retryable: no second execution, ever
+                store.fail(key, f"{type(exc).__name__}: {exc}")
+                raise
+            if o["verify"] is not None:
+                try:
+                    ok = o["verify"](result)
+                    if inspect.isawaitable(ok):
+                        ok = await ok
+                except Exception as exc:
+                    store.fail(key, f"verify raised {type(exc).__name__}: {exc}")
+                    raise VerificationError(
+                        f"verify hook raised for key {key!r}: {type(exc).__name__}: {exc}"
+                    ) from exc
+                if not ok:
+                    store.fail(key, "verify hook returned False (write not confirmed)")
+                    raise VerificationError(
+                        f"verify hook reported the write did not land for key {key!r}. "
+                        f"The write may still have landed; outcome is unknown."
+                    )
+            payload, replayable = _encode_result(result, o["result_max_bytes"], o["replay_repr"])
+            store.complete(key, payload, replayable)
+            return result
+        store.fail(key, f"{type(last_exc).__name__}: {last_exc}")
+        raise last_exc
+
+
 _DEFAULTS = {
     "key": None,
     "key_arg": "idemkey",
@@ -437,11 +543,23 @@ def guard(_fn=None, **opts):
             )
 
     def wrap(fn):
-        if inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn):
+        if inspect.isasyncgenfunction(fn):
             raise TypeError(
-                "idemkey 0.1 wraps sync callables only; async support is planned. "
-                "Wrapping an async tool would store an un-awaited coroutine as the result."
+                "guard() cannot wrap an async generator function: it yields many "
+                "values, not one result to store and replay."
             )
+        if inspect.iscoroutinefunction(fn):
+            g = _AsyncGuarded(fn, **merged)
+
+            # A real `async def` so frameworks that check iscoroutinefunction
+            # (FastMCP, LangChain, FastAPI) treat the wrapper as async.
+            @functools.wraps(fn)
+            async def awrapper(*args, **kwargs):
+                return await g.acall(*args, **kwargs)
+
+            awrapper.__signature__ = g.__signature__
+            awrapper.idemkey_options = g.idemkey_options
+            return awrapper
         return _Guarded(fn, **merged)
 
     if _fn is not None:
