@@ -93,3 +93,12 @@ def test_missing_store_message_points_to_demo(tmp_path, capsys):
     with _pt.raises(SystemExit):
         main(["--store", str(tmp_path / "none.db"), "stats"])
     assert "idemkey demo" in capsys.readouterr().err
+
+
+def test_version_flag(capsys):
+    import idemkey
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert idemkey.__version__ in capsys.readouterr().out

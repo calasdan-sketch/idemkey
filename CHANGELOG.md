@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 - 2026-11-27
+
+- New: `idemkey --version`.
+
 ## 0.2.0 - 2026-11-27
 
 - Feature: `guard` now wraps `async def` tools (same dedup, retry, verify and

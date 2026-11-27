@@ -14,6 +14,7 @@ import os
 import sys
 import time
 
+from . import __version__
 from .guard import DEFAULT_STORE_ENV, DEFAULT_STORE_PATH
 from .store import DedupStore
 
@@ -125,6 +126,7 @@ def build_parser():
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    p.add_argument("--version", action="version", version=f"idemkey {__version__}")
     p.add_argument("--store", default=None, help="path to the SQLite store")
     sub = p.add_subparsers(dest="cmd", required=True)
 
