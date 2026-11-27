@@ -9,15 +9,27 @@ description = "Drop-in idempotency keys for agent tool calls: dedup, safe retry,
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
-authors = [{ name = "Calas Automations Inc." }]
-keywords = ["idempotency", "agents", "mcp", "retry", "dedup", "tools"]
+authors = [{ name = "Calas Automations Inc.", email = "calasdan-sketch@users.noreply.github.com" }]
+keywords = ["idempotency", "agents", "mcp", "retry", "dedup", "tools", "llm", "sqlite"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
+
+[project.urls]
+Homepage = "https://github.com/calasdan-sketch/idemkey"
+Repository = "https://github.com/calasdan-sketch/idemkey"
+Issues = "https://github.com/calasdan-sketch/idemkey/issues"
+Changelog = "https://github.com/calasdan-sketch/idemkey/blob/main/CHANGELOG.md"
 
 [project.scripts]
 idemkey = "idemkey.cli:main"

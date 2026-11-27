@@ -106,11 +106,25 @@ def cmd_demo(args):
         except FingerprintMismatchError:
             print("  call 3 (same key, different args): refused with FingerprintMismatchError")
         store.close()
+    print("ok: a retry with the same key replayed the stored result.")
     print("Next: wrap your own tool with guard(fn), pass idemkey=... on each logical operation.")
 
 
+EPILOG = """examples:
+  idemkey demo                         see dedup work (temp store, never yours)
+  idemkey log --status failed          recent failed keys
+  idemkey show order-7f3a              one key in full, with its stored result
+  idemkey --store ./my.db stats        counts by status (--store goes before the command)
+"""
+
+
 def build_parser():
-    p = argparse.ArgumentParser(prog="idemkey", description="Inspect the idemkey dedup store.")
+    p = argparse.ArgumentParser(
+        prog="idemkey",
+        description="Inspect the idemkey dedup store.",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.add_argument("--store", default=None, help="path to the SQLite store")
     sub = p.add_subparsers(dest="cmd", required=True)
 

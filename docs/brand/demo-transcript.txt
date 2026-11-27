@@ -1,0 +1,7 @@
+idemkey demo: an agent retries a payment after a timeout (temp store, not yours).
+  call 1 (key order-7f3a): {'charged': 50, 'to': 'alice'}
+  call 2 (same key, a retry): {'charged': 50, 'to': 'alice'}
+  charge_card ran 1 time for 2 calls: no double charge.
+  call 3 (same key, different args): refused with FingerprintMismatchError
+ok: a retry with the same key replayed the stored result.
+Next: wrap your own tool with guard(fn), pass idemkey=... on each logical operation.

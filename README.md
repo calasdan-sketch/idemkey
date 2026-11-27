@@ -1,12 +1,42 @@
-# idemkey
+<!-- Image URLs are absolute on purpose: GitHub resolves relative paths, PyPI does not. -->
+![idemkey: Idempotency keys for AI agent tool calls.](https://raw.githubusercontent.com/calasdan-sketch/idemkey/main/docs/brand/idemkey-banner.png)
 
-Drop-in idempotency keys for agent tool calls: dedup, safe retry, and
-partial-success verification. Zero dependencies, SQLite-backed.
+**Wrap an agent's tool once, and a retry with the same key replays the stored result instead of running the write twice.**
 
-**The problem:** every agent failure mode in 2026 was an idempotency problem —
-the order-capture agent retried with a fresh UUID each attempt (duplicate
-orders), the webhook retried (inventory decremented twice), the triage agent
-filed six duplicate tickets by morning. An agent can't tell "the call never
+```bash
+pip install idemkey && idemkey demo
+```
+
+Needs Python 3.9 or newer. No other dependencies. `idemkey demo` uses a temp store, never yours.
+
+```text
+idemkey demo: an agent retries a payment after a timeout (temp store, not yours).
+  call 1 (key order-7f3a): {'charged': 50, 'to': 'alice'}
+  call 2 (same key, a retry): {'charged': 50, 'to': 'alice'}
+  charge_card ran 1 time for 2 calls: no double charge.
+  call 3 (same key, different args): refused with FingerprintMismatchError
+ok: a retry with the same key replayed the stored result.
+Next: wrap your own tool with guard(fn), pass idemkey=... on each logical operation.
+```
+
+*Real output of `idemkey demo` (also in [docs/brand/demo-transcript.txt](https://github.com/calasdan-sketch/idemkey/blob/main/docs/brand/demo-transcript.txt)).*
+
+- **Dedups retries.** The agent passes a stable key per logical operation; the same key returns the stored result, so the tool body runs once.
+- **Retries safely.** Only exceptions you mark as retryable are retried, with backoff. A returned result is never retried.
+- **Verifies partial success.** An optional `verify` check runs after the write and before success is reported. Zero dependencies, one SQLite file, async and MCP tools supported.
+
+[![PyPI](https://img.shields.io/pypi/v/idemkey)](https://pypi.org/project/idemkey/)
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Python](https://img.shields.io/pypi/pyversions/idemkey)
+
+---
+
+## Quickstart
+
+**The problem:** many agent failures are idempotency problems: an
+order-capture agent retried with a fresh UUID each attempt (duplicate
+orders), a webhook retried (inventory decremented twice), a triage agent
+filed duplicate tickets. An agent can't tell "the call never
 ran" from "the call ran but the response was lost," so it re-executes a
 non-idempotent write.
 
@@ -26,7 +56,14 @@ capture("ord-123", idemkey=key)       # executes
 capture("ord-123", idemkey=key)       # caller's retry after a timeout -> replays stored result
 ```
 
-See it work with no code: `idemkey demo` (uses a temp store, never yours).
+
+## Limits up front
+
+- Execution is at-least-once; the *effect* is exactly-once only when the store commit lands. Design tools so re-running after a failed key is safe.
+- The store is one local SQLite file: no cross-host dedup, and it holds results in plaintext. Treat it as sensitive.
+- No key means no dedup and no retry, by design.
+
+The full list is under [Limitations (honest)](#limitations-honest).
 
 ## Install
 
