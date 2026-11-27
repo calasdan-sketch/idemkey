@@ -29,7 +29,7 @@ classifiers = [
 Homepage = "https://github.com/calasdan-sketch/idemkey"
 Repository = "https://github.com/calasdan-sketch/idemkey"
 Issues = "https://github.com/calasdan-sketch/idemkey/issues"
-Changelog = "https://github.com/calasdan-sketch/idemkey/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/calasdan-sketch/idemkey/blob/master/CHANGELOG.md"
 
 [project.scripts]
 idemkey = "idemkey.cli:main"

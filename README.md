@@ -1,5 +1,5 @@
 <!-- Image URLs are absolute on purpose: GitHub resolves relative paths, PyPI does not. -->
-![idemkey: Idempotency keys for AI agent tool calls.](https://raw.githubusercontent.com/calasdan-sketch/idemkey/main/docs/brand/idemkey-banner.png)
+![idemkey: Idempotency keys for AI agent tool calls.](https://raw.githubusercontent.com/calasdan-sketch/idemkey/master/docs/brand/idemkey-banner.png)
 
 **Wrap an agent's tool once, and a retry with the same key replays the stored result instead of running the write twice.**
 
@@ -19,7 +19,7 @@ ok: a retry with the same key replayed the stored result.
 Next: wrap your own tool with guard(fn), pass idemkey=... on each logical operation.
 ```
 
-*Real output of `idemkey demo` (also in [docs/brand/demo-transcript.txt](https://github.com/calasdan-sketch/idemkey/blob/main/docs/brand/demo-transcript.txt)).*
+*Real output of `idemkey demo` (also in [docs/brand/demo-transcript.txt](https://github.com/calasdan-sketch/idemkey/blob/master/docs/brand/demo-transcript.txt)).*
 
 - **Dedups retries.** The agent passes a stable key per logical operation; the same key returns the stored result, so the tool body runs once.
 - **Retries safely.** Only exceptions you mark as retryable are retried, with backoff. A returned result is never retried.
