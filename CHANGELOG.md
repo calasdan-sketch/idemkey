@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 - 2026-11-27
+
+- `idemkey demo` crashed on Python 3.9 (it used a 3.10-only tempfile argument); now works on 3.9, the floor the package claims. Lint config added.
+
 ## 0.2.1 - 2026-11-27
 
 - New: `idemkey --version`.

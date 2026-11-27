@@ -82,6 +82,7 @@ def cmd_stats(args):
 
 
 def cmd_demo(args):
+    import shutil
     import tempfile
 
     from .guard import FingerprintMismatchError, guard
@@ -92,7 +93,8 @@ def cmd_demo(args):
         calls.append(amount)
         return {"charged": amount, "to": to}
 
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    tmp = tempfile.mkdtemp()  # not TemporaryDirectory(ignore_cleanup_errors=): 3.10+ only
+    try:
         store = DedupStore(os.path.join(tmp, "demo.db"))
         charge = guard(charge_card, store=store)
         print("idemkey demo: an agent retries a payment after a timeout (temp store, not yours).")
@@ -107,6 +109,8 @@ def cmd_demo(args):
         except FingerprintMismatchError:
             print("  call 3 (same key, different args): refused with FingerprintMismatchError")
         store.close()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     print("ok: a retry with the same key replayed the stored result.")
     print("Next: wrap your own tool with guard(fn), pass idemkey=... on each logical operation.")
 
