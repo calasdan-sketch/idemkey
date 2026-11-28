@@ -9,7 +9,7 @@ description = "Drop-in idempotency keys for agent tool calls: dedup, safe retry,
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
-authors = [{ name = "Calas Automations Inc.", email = "calasdan-sketch@users.noreply.github.com" }]
+authors = [{ name = "Calas Automations Inc.", email = "office@calasautomations.com" }]
 keywords = ["idempotency", "agents", "mcp", "retry", "dedup", "tools", "llm", "sqlite"]
 classifiers = [
     "Development Status :: 4 - Beta",
